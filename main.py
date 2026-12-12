@@ -472,6 +472,23 @@ def prepare_data_for_modeling(train_data, test_data, feature_cols):
     X_sc   = scaler.fit_transform(X)
     Xt_sc  = scaler.transform(X_test_raw)
 
+    # Persist the normalized features and the fitted scaler statistics
+    norm_train = pd.DataFrame(X_sc, columns=feature_cols)
+    norm_train.insert(0, "class", y)
+    norm_train.to_csv(os.path.join(DATA_DIR, "normalized_train.csv"), index=False)
+
+    norm_test = pd.DataFrame(Xt_sc, columns=feature_cols)
+    norm_test.insert(0, "sample_id", test_ids)
+    norm_test.to_csv(os.path.join(DATA_DIR, "normalized_test.csv"), index=False)
+
+    pd.DataFrame({"feature": feature_cols,
+                  "mean": scaler.mean_,
+                  "scale": scaler.scale_}).to_csv(
+        os.path.join(DATA_DIR, "scaler_parameters.csv"), index=False
+    )
+    print(f"  Normalized data → {DATA_DIR}/normalized_train.csv | "
+          f"normalized_test.csv | scaler_parameters.csv")
+
     X_tr, X_val, y_tr, y_val = train_test_split(
         X_sc, y, test_size=0.3, random_state=RANDOM_SEED,
         stratify=y if len(np.unique(y)) > 1 else None

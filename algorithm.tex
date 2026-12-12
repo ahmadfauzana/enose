@@ -1,0 +1,56 @@
+\begin{algorithm}[t]
+\caption{E-Nose Cocoa-Bean Classification Pipeline}
+\label{alg:pipeline}
+\KwIn{Labeled sheet $S_{train}$, unlabeled sheet $S_{test}$, $K=14$ channels, seed}
+\KwOut{Predictions for unseen samples; normalized features $X'$, $X'_{test}$; scaler $(\mu,\sigma)$}
+
+\tcp{Channel aggregation and sample alignment}
+\ForEach{column $j$ of $S_{train}$ with header $\mathrm{Ch}_k$ and class $c$}{
+  $v_j \leftarrow \mathrm{mean}(\text{numeric entries of column } j)$\;
+  $V[c][k] \leftarrow V[c][k] \cup \{v_j\}$\;
+}
+\ForEach{class $c$}{
+  $m_c \leftarrow \max_k |V[c][k]|$\;
+  \For{$i \leftarrow 1$ \KwTo $m_c$}{
+    $x_i \leftarrow \big(V[c][k][i] \text{ if } i \le |V[c][k]| \text{ else } 0\big)_{k=0}^{K-1}$\;
+    $X \leftarrow X \cup \{x_i\}$;\quad $y \leftarrow y \cup \{c\}$\;
+  }
+}
+discard rows of $X$ whose entries are all zero\;
+
+\tcp{Unseen-sample alignment}
+\ForEach{column $j$ of $S_{test}$ with header $\mathrm{Ch}_k$ and sample id $s$}{
+  $V_t[s][k] \leftarrow \mathrm{mean}(\text{numeric entries of column } j)$\;
+}
+\ForEach{sample id $s$}{
+  $x_s \leftarrow \big(V_t[s][k] \text{ if present else } 0\big)_{k=0}^{K-1}$\;
+}
+
+\tcp{Z-score normalization (fit on training data only)}
+\For{$k \leftarrow 0$ \KwTo $K-1$}{
+  $\mu_k \leftarrow \frac{1}{n}\sum_{i=1}^{n} X[i,k]$\;
+  $\sigma_k \leftarrow \sqrt{\frac{1}{n}\sum_{i=1}^{n}(X[i,k]-\mu_k)^2}$ \tcp*{population std, ddof $=0$}
+  \lIf{$\sigma_k = 0$}{$\sigma_k \leftarrow 1$}
+}
+$X' \leftarrow (X-\mu) \oslash \sigma$;\quad $X'_{test} \leftarrow (X_{test}-\mu) \oslash \sigma$\;
+save $X'$, $y$, $X'_{test}$, $\mu$, $\sigma$\;
+
+\tcp{Model training}
+$(X_{tr},y_{tr}),(X_{val},y_{val}) \leftarrow \mathrm{stratified\_split}(X',y,30\%,\text{seed})$\;
+\ForEach{model $M \in \{\mathrm{RF}, \mathrm{SVM\text{-}RBF}, \mathrm{KNN}, \mathrm{Conv1D\text{+}Attn}, \mathrm{BiLSTM\text{+}Attn}, \mathrm{Transformer}\}$}{
+  train $M$ on $(X_{tr},y_{tr})$ with early stopping on $(X_{val},y_{val})$\;
+}
+
+\tcp{Evaluation}
+\For{repeat $r \leftarrow 1$ \KwTo $3$}{
+  \For{fold $f \leftarrow 1$ \KwTo $5$}{
+    evaluate $M$ by stratified cross-validation\;
+  }
+}
+compute accuracy, weighted P/R/F1, MCC, $\kappa$, specificity, AUC, Brier\;
+compute $95\%$ bootstrap CI ($n=1000$); McNemar and Wilcoxon tests\;
+
+\tcp{Prediction on unseen samples}
+\ForEach{model $M$}{$\hat{y}_s \leftarrow \arg\max M(x'_s)$\;}
+\Return{per-model predictions and majority-vote consensus}
+\end{algorithm}

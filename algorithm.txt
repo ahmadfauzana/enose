@@ -1,0 +1,48 @@
+Algorithm 1: E-Nose Cocoa-Bean Classification Pipeline
+
+Require: labeled sheet S_train, unlabeled sheet S_test, K = 14 sensor channels, seed
+Ensure:  class predictions for the unseen samples, normalized matrices X', X'_test,
+         scaler statistics (μ, σ)
+
+ 1:  // ── 1. Channel aggregation and sample alignment ──────────────────
+ 2:  for each column j of S_train with header Ch_k and class label c do
+ 3:      v_j ← mean of numeric entries in column j
+ 4:      V[c][k] ← V[c][k] ∪ {v_j}
+ 5:  for each class c do
+ 6:      m_c ← max_k |V[c][k]|
+ 7:      for i ← 1 to m_c do
+ 8:          x_i ← ( V[c][k][i]  if i ≤ |V[c][k]|  else 0 )_{k=0}^{K−1}
+ 9:          X ← X ∪ {x_i};   y ← y ∪ {c}
+10:  discard rows of X whose entries are all zero
+11:
+12:  // ── 2. Unseen-sample alignment ────────────────────────────────────
+13:  for each column j of S_test with header Ch_k and sample id s do
+14:      v_j ← mean of numeric entries in column j
+15:      Vt[s][k] ← v_j
+16:  for each sample id s do
+17:      x_s ← ( Vt[s][k]  if present  else 0 )_{k=0}^{K−1}
+18:
+19:  // ── 3. Z-score normalization (fit on training data only) ─────────
+20:  for k ← 0 to K−1 do
+21:      μ_k ← (1/n) Σ_{i=1}^{n} X[i,k]
+22:      σ_k ← sqrt( (1/n) Σ_{i=1}^{n} (X[i,k] − μ_k)^2 )      // ddof = 0
+23:      if σ_k = 0 then σ_k ← 1
+24:  X'      ← (X − μ) ⊘ σ
+25:  X'_test ← (X_test − μ) ⊘ σ
+26:  save X', y, X'_test, μ, σ
+27:
+28:  // ── 4. Model training ───────────────────────────────────────────
+29:  (X_tr, y_tr), (X_val, y_val) ← stratified_split(X', y, 30%, seed)
+30:  for each model M ∈ {RF, SVM-RBF, KNN, Conv1D+Attn, BiLSTM+Attn, Transformer} do
+31:      train M on (X_tr, y_tr) with early stopping on (X_val, y_val)
+32:
+33:  // ── 5. Evaluation ───────────────────────────────────────────────
+34:  for repeat r ← 1 to 3 do
+35:      for fold f ← 1 to 5 do
+36:          evaluate M by stratified cross-validation
+37:  compute accuracy, weighted P/R/F1, MCC, κ, specificity, AUC, Brier
+38:  compute 95% bootstrap CI (n = 1000); McNemar and Wilcoxon tests
+39:
+40:  // ── 6. Prediction on unseen samples ─────────────────────────────
+41:  for each model M do  ŷ_s ← argmax M(x'_s)
+42:  return per-model predictions and majority-vote consensus
